@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Futures Risk Calculator</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;padding:20px 12px;background:#0b1020;
+ color:white;font-family:Arial,sans-serif
+}
+.container{
+ max-width:480px;margin:20px auto;padding:24px;
+ background:#151d30;border:1px solid #293550;
+ border-radius:18px
+}
+h1{text-align:center;font-size:25px}
+.sub{text-align:center;color:#91a0bb;font-size:13px;margin-bottom:25px}
+label{display:block;margin:17px 0 8px;color:#b9c6dc;font-size:14px}
+select,input{
+ width:100%;padding:13px;background:#0b1222;
+ color:white;border:1px solid #35435f;
+ border-radius:9px;font-size:16px
+}
+select:focus,input:focus{outline:none;border-color:#38bdf8}
+.market-info{
+ background:#202d45;padding:13px;border-radius:10px;
+ margin-top:16px;font-size:13px;color:#cbd5e1;line-height:1.8
+}
+.results{
+ margin-top:22px;padding:18px;background:#0b1222;
+ border-radius:12px
+}
+.row{
+ display:flex;justify-content:space-between;
+ gap:10px;margin:14px 0;color:#b9c6dc;font-size:14px
+}
+.value{color:white;font-weight:bold}
+.loss{
+ color:#fb7185;font-size:30px;font-weight:bold;
+ text-align:center;margin:15px 0
+}
+.profit{color:#4ade80;font-size:23px;font-weight:bold}
+hr{border:0;border-top:1px solid #293550}
+.note{color:#91a0bb;font-size:12px;line-height:1.7;margin-top:18px}
+.footer{text-align:center;color:#64748b;font-size:11px;margin-top:20px}
+</style>
+</head>
+<body>
+
+<div class="container">
+
+<h1>Futures Calculator</h1>
+<div class="sub">NQ • Gold • S&P 500</div>
+
+<label>Choose Market & Contract</label>
+<select id="contract">
+ <optgroup label="NASDAQ">
+  <option value="NQ">NQ - E-mini Nasdaq</option>
+  <option value="MNQ" selected>MNQ - Micro Nasdaq</option>
+ </optgroup>
+ <optgroup label="GOLD">
+  <option value="GC">GC - Gold Futures</option>
+  <option value="MGC">MGC - Micro Gold</option>
+ </optgroup>
+ <optgroup label="S&P 500">
+  <option value="ES">ES - E-mini S&P 500</option>
+  <option value="MES">MES - Micro S&P 500</option>
+ </optgroup>
+</select>
+
+<div class="market-info" id="info"></div>
+
+<label>Number of Contracts</label>
+<input id="contracts" type="number" min="1" step="1" value="1">
+
+<label>Stop Loss Distance</label>
+<input id="sl" type="number" min="0" step="any" value="20">
+
+<label>Stop Loss Unit</label>
+<select id="unit">
+ <option value="points">Points</option>
+ <option value="ticks">Ticks</option>
+</select>
+
+<label>Take Profit Distance</label>
+<input id="tp" type="number" min="0" step="any" value="40">
+
+<label>Take Profit Unit</label>
+<select id="tpUnit">
+ <option value="points">Points</option>
+ <option value="ticks">Ticks</option>
+</select>
+
+<div class="results">
+
+ <div class="row">
+  <span>Point Value</span>
+  <span class="value" id="pointValue"></span>
+ </div>
+
+ <div class="row">
+  <span>Tick Value</span>
+  <span class="value" id="tickValue"></span>
+ </div>
+
+ <div class="row">
+  <span>SL in Points</span>
+  <span class="value" id="slPoints"></span>
+ </div>
+
+ <div class="row">
+  <span>SL in Ticks</span>
+  <span class="value" id="slTicks"></span>
+ </div>
+
+ <hr>
+
+ <div style="text-align:center;color:#91a0bb">
+  Potential Loss
+ </div>
+ <div class="loss" id="loss">$0.00</div>
+
+ <div class="row">
+  <span>Potential Profit</span>
+  <span class="profit" id="profit">$0.00</span>
+ </div>
+
+ <div class="row">
+  <span>Risk / Reward</span>
+  <span class="value" id="rr">1 : 2</span>
+ </div>
+
+</div>
+
+<div class="note">
+ Calculations are based on standard CME contract specifications.
+ Commissions, fees and slippage are not included.
+ Always verify the contract symbol and specifications with your broker.
+</div>
+
+<div class="footer">FUTURES RISK CALCULATOR</div>
+
+</div>
+
+<script>
+const markets = {
+ NQ:  {point:20, tick:5, tickSize:0.25, name:"E-mini Nasdaq"},
+ MNQ: {point:2, tick:0.50, tickSize:0.25, name:"Micro Nasdaq"},
+ GC:  {point:100, tick:10, tickSize:0.10, name:"Gold Futures"},
+ MGC: {point:10, tick:1, tickSize:0.10, name:"Micro Gold"},
+ ES:  {point:50, tick:12.50, tickSize:0.25, name:"E-mini S&P 500"},
+ MES: {point:5, tick:1.25, tickSize:0.25, name:"Micro S&P 500"}
+};
+
+const $ = id => document.getElementById(id);
+const money = n => "$" + n.toFixed(2);
+
+function calculate(){
+ const symbol = $("contract").value;
+ const market = markets[symbol];
+
+ const contracts = Number($("contracts").value);
+ const sl = Number($("sl").value);
+ const tp = Number($("tp").value);
+
+ const valid =
+  Number.isFinite(contracts) &&
+  Number.isFinite(sl) &&
+  Number.isFinite(tp) &&
+  contracts > 0 &&
+  Number.isInteger(contracts) &&
+  sl >= 0 && tp >= 0;
+
+ $("info").innerHTML =
+  "<b>"+market.name+"</b><br>"+
+  "1 Point = "+money(market.point)+
+  " | 1 Tick = "+money(market.tick)+
+  "<br>Minimum price movement = "+market.tickSize.toFixed(2);
+
+ $("pointValue").textContent = money(market.point);
+ $("tickValue").textContent = money(market.tick);
+
+ if(!valid){
+  $("loss").textContent="--";
+  $("profit").textContent="--";
+  $("rr").textContent="--";
+  $("slPoints").textContent="--";
+  $("slTicks").textContent="--";
+  return;
+ }
+
+ const slPoints = $("unit").value === "ticks"
+  ? sl * market.tickSize : sl;
+
+ const tpPoints = $("tpUnit").value === "ticks"
+  ? tp * market.tickSize : tp;
+
+ const slTickCount = slPoints / market.tickSize;
+
+ const totalLoss = slPoints * market.point * contracts;
+ const totalProfit = tpPoints * market.point * contracts;
+
+ $("slPoints").textContent = slPoints.toFixed(2);
+ $("slTicks").textContent = slTickCount.toFixed(2);
+
+ $("loss").textContent = money(totalLoss);
+ $("profit").textContent = money(totalProfit);
+
+ $("rr").textContent = slPoints > 0
+  ? "1 : " + (tpPoints/slPoints).toFixed(2)
+  : "--";
+}
+
+[
+ "contract","contracts","sl","unit","tp","tpUnit"
+].forEach(id=>{
+ $(id).addEventListener("input",calculate);
+ $(id).addEventListener("change",calculate);
+});
+
+calculate();
+</script>
+</body>
+</html>
